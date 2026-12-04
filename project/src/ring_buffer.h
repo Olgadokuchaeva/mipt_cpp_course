@@ -12,6 +12,14 @@ class RingBuffer {
  public:
     class Iterator {
      public:
+        using iterator_category = std::forward_iterator_tag;
+        using value_type = T;
+        using difference_type = std::ptrdiff_t;
+        using pointer = const T*;
+        using reference = const T&;
+
+        Iterator() = default;
+
         Iterator(const RingBuffer* ring, std::size_t index)
             : ring_(ring), index_(index) {}
 
@@ -24,8 +32,19 @@ class RingBuffer {
             return *this; 
         
         }
+
         bool operator!=(const Iterator& other) const {
             return index_ != other.index_;
+        }
+
+        Iterator operator++(int) {
+            Iterator copy = *this;
+            ++index_;
+            return copy;
+        }
+
+        bool operator==(const Iterator& other) const {
+            return index_ == other.index_;
         }
 
      private:

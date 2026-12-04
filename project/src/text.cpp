@@ -1,6 +1,7 @@
 #include "text.h"
 
 #include <cctype>
+#include <algorithm>
 
 namespace nano_edr {
 
@@ -17,12 +18,9 @@ bool EqualsIgnoreCase(const std::string& a, const std::string& b) {
     if (a.size() != b.size()) {
         return false;
     }
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        if (ToLowerChar(a[i]) != ToLowerChar(b[i])) {
-            return false;
-        }
-    }
-    return true;
+    return std::ranges::equal(a, b, [](char x, char y) {
+        return ToLowerChar(x) == ToLowerChar(y);
+    });
 }
 
 
@@ -33,19 +31,10 @@ bool ContainsIgnoreCase(const std::string& haystack, const std::string& needle) 
     if (needle.size() > haystack.size()) {
         return false;
     }
-    for (std::size_t i = 0; i + needle.size() <= haystack.size(); ++i) {
-        bool match = true;
-        for (std::size_t j = 0; j < needle.size(); ++j) {
-            if (ToLowerChar(haystack[i + j]) != ToLowerChar(needle[j])) {
-                match = false;
-                break;
-            }
-        }
-        if (match) {
-            return true;
-        }
-    }
-    return false;
+    auto result = std::ranges::search(haystack, needle, [](char x, char y) {
+        return ToLowerChar(x) == ToLowerChar(y);
+    });
+    return !result.empty();
 }
 
 
@@ -53,13 +42,8 @@ bool EndsWithIgnoreCase(const std::string& s, const std::string& suffix) {
     if (suffix.size() > s.size()) {
         return false;
     }
-    std::size_t offset = s.size() - suffix.size();
-    for (std::size_t i = 0; i < suffix.size(); ++i) {
-        if (ToLowerChar(s[offset + i]) != ToLowerChar(suffix[i])) {
-            return false;
-        }
-    }
-    return true;
+    return std::equal(suffix.rbegin(), suffix.rend(), s.rbegin(), [](char x, char y) {
+        return ToLowerChar(x) == ToLowerChar(y);});
 }
 
 }  // namespace nano_edr

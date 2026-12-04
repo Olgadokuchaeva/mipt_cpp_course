@@ -65,20 +65,20 @@ void DedupSink::operator()(const Detection& detection) {
         inner_(detection);
         return;
     }
-    for (auto it = seen_.begin(); it != seen_.end(); ++it) {
-        if (it->rule == detection.rule && it->pid == detection.pid) {
-            if (detection.ts.ms >= it->first_ts && 
-                detection.ts.ms - it->first_ts <= period_ms_) {
-                if (suppressed_) ++(*suppressed_);
-                return; // Подавляем
-            } else {
-                it->first_ts = detection.ts.ms;
-                inner_(detection);
-                return;
+    const DedupKey key{detection.rule, detection.pid};
+    const auto found = first_seen_.find(key);
+    if (found != first_seen_.end()) {
+        if (detection.ts.ms >= found->second && detection.ts.ms - found->second <= period_ms_) {
+            if (suppressed_ != nullptr) {
+                ++(*suppressed_);
             }
+            return;
         }
+        found->second = detection.ts.ms;
+        inner_(detection);
+        return;
     }
-    seen_.push_back({detection.rule, detection.pid, detection.ts.ms});
+    first_seen_[key] = detection.ts.ms;
     inner_(detection);
 }
 

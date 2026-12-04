@@ -232,11 +232,10 @@ void Responder::Execute(const ResponsePlan& plan) {
         if (action.kind != ActionKind::kKillProcess) {
             continue;
         }
-        if (std::find(done_.begin(), done_.end(), action.target()) != done_.end()) {
+        if (!done_.insert(action.target()).second) {
             ++stats_.skipped_repeat;
             continue;
         }
-        done_.push_back(action.target());
         if (dry_run_ || !os_) {
             std::print("[PLAN] {}\n", ToString(action));
         } else {
@@ -247,11 +246,10 @@ void Responder::Execute(const ResponsePlan& plan) {
         if (action.kind == ActionKind::kKillProcess) {
             continue;
         }
-        if (std::find(done_.begin(), done_.end(), action.target()) != done_.end()) {
+        if (!done_.insert(action.target()).second) {
             ++stats_.skipped_repeat;
             continue;
         }
-        done_.push_back(action.target());
         if (dry_run_ || !os_) {
             std::print("[PLAN] {}\n", ToString(action));
         } else if (action.kind == ActionKind::kQuarantineFile) {

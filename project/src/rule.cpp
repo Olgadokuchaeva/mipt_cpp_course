@@ -2,6 +2,7 @@
 #include "entity_model.h"
 
 #include <utility>
+#include <algorithm>
 
 namespace nano_edr {
 
@@ -24,10 +25,8 @@ void MatchRule::AddCondition(std::unique_ptr<ICondition> condition) {
 
 
 bool MatchRule::Check(const Event& event) {
-    for (const auto& condition : conditions_) {
-        if (!condition->Matches(event)) {
-            return false;
-        }
+    if (!std::ranges::all_of(conditions_, [&event](const auto& c) { return c->Matches(event);})) {
+        return false;
     }
     CountHit();
     return true;
@@ -69,23 +68,13 @@ bool SequenceRule::Check(const Event& event) {
         return false;
     }
     const uint64_t now = event.ts().ms;
-    std::size_t write = 0;
-    for (std::size_t i = 0; i < pending_.size(); ++i) {
-        if (now - pending_[i].ts_ms <= window_ms_) {
-            pending_[write++] = pending_[i];
-        }
-    }
-    pending_.resize(write);
+    std::erase_if(pending_, [now, this](const Pending& p) { return now - p.ts_ms > window_ms_;});
     if (second_->Matches(event)) {
-        std::size_t match_index = pending_.size();  // размер = «не нашли»
-        for (std::size_t i = 0; i < pending_.size(); ++i) {
-            if (Linked(pending_[i], event)) {
-                match_index = i;
-                break;
-            }
-        }
-        if (match_index < pending_.size()) {
-            pending_.erase(pending_.begin() + match_index);
+        auto it = std::ranges::find_if(pending_, [this, &event](const Pending& p) {
+            return Linked(p, event);
+        });
+        if (it != pending_.end()) {
+            pending_.erase(it);
             CountHit();
             return true;
         }
