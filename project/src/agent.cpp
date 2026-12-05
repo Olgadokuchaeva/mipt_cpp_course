@@ -23,6 +23,11 @@ void Agent::HandleEvent(const Event& event) {
     ++total_events_;
     context_printed_ = false;
     model_.Observe(event);
+    if (!responder_.Recognize(event)) {
+        std::vector<const IRule*> fired;
+        const std::size_t detects = engine_.ProcessEvent(event, &fired);
+        total_detects_ += detects;
+    }
     WindowEntry entry;
     entry.ts = event.ts();
     entry.type = event.type();
@@ -38,11 +43,6 @@ void Agent::HandleEvent(const Event& event) {
     }
     if (!found) {
         stats_.push_back({event.type(), 1});
-    }
-    if (!responder_.Recognize(event)) {
-        std::vector<const IRule*> fired;
-        const std::size_t detects = engine_.ProcessEvent(event, &fired);
-        total_detects_ += detects;
     }
 }
 
@@ -88,6 +88,14 @@ void Agent::PrintSummary() const {
     }
     if (responder_.stats().own_events > 0) {
         std::print("[STAT] своих событий {}\n", responder_.stats().own_events);
+    }
+    if (responder_.stats().planned > 0) {
+        std::print("[STAT] действий запланировано {}, повторов отброшено {}\n",
+                   responder_.stats().planned, responder_.stats().skipped_repeat);
+    }
+    if (responder_.stats().killed > 0 || responder_.stats().quarantined > 0 || responder_.stats().deleted > 0) {
+        std::print("[STAT] завершено процессов {}, изолировано файлов {}, удалено файлов {}\n",
+                   responder_.stats().killed, responder_.stats().quarantined, responder_.stats().deleted);
     }
     std::print("правила, детектов:\n");
     for (std::size_t i = 0; i < engine_.size(); ++i) {
