@@ -88,7 +88,12 @@ int main(int argc, char** argv) {
         if (opts.force_file) {
             source = std::make_unique<nano_edr::FileSource>(opts.path);
         } else {
-            source = std::make_unique<nano_edr::OsSource>(opts.path);
+            auto handle = nano_edr::OsHandle::Open(opts.path);
+            if (!handle) {
+                std::print(stderr, "прогон оборван: {}\n", handle.error().Message());
+                return 1;
+            }
+        source = std::make_unique<nano_edr::OsSource>(std::move(*handle));
         }
         std::string qdir = edr.Config("quarantine_dir", "C:\\quarantine");
         nano_edr::Agent agent(opts.quiet, dedup_period_ms, source->os(), qdir, opts.dry_run);

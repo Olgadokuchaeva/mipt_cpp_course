@@ -135,97 +135,6 @@ ResponsePlan ResponsePlanner::Plan(const Detection& detection) const {
 Responder::Responder(OsHandle* os, bool dry_run)
     : os_(os), dry_run_(dry_run) {}
 
-bool Responder::ResolveStart(const std::string& pid, Timestamp planned, uint64_t* out) {
-    if (planned.ms != 0) {
-        *out = planned.ms;
-        return true;
-    }
-    if (!os_) {
-        return false;
-    }
-    uint64_t pid_num = 0;
-    if (!FieldTraits<uint64_t>::Parse(pid, &pid_num)) {
-        return false;
-    }
-    os_process_info info{};
-    ++stats_.queries;
-    if (os_->ProcessInfo(static_cast<uint32_t>(pid_num), &info) == OS_OK && info.start_time != 0) {
-        *out = info.start_time;
-        return true;
-    }
-    return false;
-}
-
-void Responder::Kill(const Action& action) {
-    if (!os_) {
-        return;
-    }
-    uint64_t pid_num = 0;
-    if (!FieldTraits<uint64_t>::Parse(action.pid, &pid_num)) {
-        return;
-    }
-    uint64_t start = 0;
-    if (!ResolveStart(action.pid, action.expected_start, &start)) {
-        std::print("[ACT] kill pid={} — процесса уже нет\n", action.pid);
-        ++stats_.kill_gone;
-        return;
-    }
-    const os_status status = os_->Kill(static_cast<uint32_t>(pid_num), start);
-    if (status == OS_OK) {
-        ++stats_.killed;
-        std::print("[ACT] kill pid={} start={} OS_OK\n", action.pid, start);
-    } else if (status == OS_NO_SUCH_PROCESS) {
-        ++stats_.kill_gone;
-        std::print("[ACT] kill pid={} — процесса уже нет\n", action.pid);
-    } else if (status == OS_PID_REUSED) {
-        ++stats_.kill_reused;
-        std::print("[ACT] kill pid={} — номер переиспользован\n", action.pid);
-    } else {
-        ++stats_.kill_denied;
-        std::print("[ACT] kill pid={} {}\n", action.pid, os_status_str(status));
-    }
-}
-
-void Responder::MoveToQuarantine(const Action& action) {
-    if (!os_) {
-        return;
-    }
-    const os_status status = os_->MoveFile(action.path, action.to);
-    if (status == OS_OK) {
-        ++stats_.quarantined;
-        std::print("[ACT] quarantine {} -> {} OS_OK\n", action.path, action.to);
-    } else if (status == OS_BUSY) {
-        ++stats_.file_busy;
-        std::print("[ACT] quarantine {} — файл занят\n", action.path);
-    } else if (status == OS_NO_SUCH_FILE) {
-        ++stats_.file_gone;
-        std::print("[ACT] quarantine {} — файла уже нет\n", action.path);
-    } else {
-        ++stats_.file_denied;
-        std::print("[ACT] quarantine {} {}\n", action.path, os_status_str(status));
-    }
-}
-
-void Responder::Delete(const Action& action) {
-    if (!os_) {
-        return;
-    }
-    const os_status status = os_->DeleteFile(action.path);
-    if (status == OS_OK) {
-        ++stats_.deleted;
-        std::print("[ACT] delete {} OS_OK\n", action.path);
-    } else if (status == OS_BUSY) {
-        ++stats_.file_busy;
-        std::print("[ACT] delete {} — файл занят\n", action.path);
-    } else if (status == OS_NO_SUCH_FILE) {
-        ++stats_.file_gone;
-        std::print("[ACT] delete {} — файла уже нет\n", action.path);
-    } else {
-        ++stats_.file_denied;
-        std::print("[ACT] delete {} {}\n", action.path, os_status_str(status));
-    }
-}
-
 void Responder::Execute(const ResponsePlan& plan) {
     stats_.planned += plan.size();
     for (const Action& action : plan.actions()) {
@@ -258,22 +167,6 @@ void Responder::Execute(const ResponsePlan& plan) {
             Delete(action);
         }
     }
-}
-
-bool Responder::Recognize(const Event& event) {
-    const std::string* actor = FindField(event, "actor");
-    if (actor && !actor->empty()) {
-        if (self_pid_.empty()) {
-            self_pid_ = *actor;
-        }
-        ++stats_.own_events;
-        return true;
-    }
-    if (!self_pid_.empty() && event.pid() == self_pid_) {
-        ++stats_.own_events;
-        return true;
-    }
-    return false;
 }
 
 }  // namespace nano_edr
