@@ -1,4 +1,5 @@
 #include <stdexcept>
+#include <utility>
 
 #include "os_source.h"
 
@@ -8,22 +9,27 @@ namespace {
 
 constexpr uint32_t kWaitMs = 1000;
 
-}  // namespace
+}
 
-OsSource::OsSource(const std::string& config_path)
-    : handle_(config_path) {}
-
+OsSource::OsSource(OsHandle handle)
+    : handle_(std::move(handle)) {}
 
 void OsSource::Run(IEventHandler* handler) {
-    handle_.Subscribe(&OsSource::Trampoline, handler);
-    handle_.Start();
-    os_status status = handle_.Wait(kWaitMs);
-    while (status == OS_TIMEOUT) {
-        handler->OnTick();
-        status = handle_.Wait(kWaitMs);
+    if (auto sub = handle_.Subscribe(&OsSource::Trampoline, handler); !sub) {
+        throw std::runtime_error(sub.error().Message());
     }
-    if (status != OS_OK) {
-        throw std::runtime_error(std::string("os_wait: ") + os_status_str(status));
+    if (auto start = handle_.Start(); !start) {
+        throw std::runtime_error(start.error().Message());
+    }
+    while (true) {
+        auto outcome = handle_.Wait(kWaitMs);
+        if (!outcome) {
+            throw std::runtime_error(outcome.error().Message());
+        }
+        if (*outcome == WaitOutcome::kFinished) {
+            break;
+        }
+        handler->OnTick();
     }
 }
 
