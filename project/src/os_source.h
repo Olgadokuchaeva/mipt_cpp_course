@@ -11,10 +11,10 @@ namespace nano_edr {
 
 class OsSource : public IEventSource {
  public:
-    explicit OsSource(const std::string& config_path);
+    explicit OsSource(OsHandle handle);
 
     void Run(IEventHandler* handler) override;
-
+    
     OsHandle* os() override { return &handle_; }
 
  private:
